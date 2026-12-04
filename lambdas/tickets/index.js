@@ -56,7 +56,7 @@ const PAST_INVITE = { status: 410, body: { error: 'Esa invitación era para una 
 // de la fecha. Cada fecha tiene su código, y va hasheado porque el repo es público:
 // printf %s 'CODIGO' | sha256sum  (ver CLAUDE.md). Va aparte de EVENTS porque EVENTS sale al público.
 const EVO = {
-  'ev-2': { from: '2026-12-04T18:00:00-03:00', codeSha256: 'd2f6d3f695300c62eb87fcaf78d33807d8a10108e3d5340a059d403dd2b5d354' },
+  'ev-2': { from: '2026-12-04T15:00:00-03:00', codeSha256: 'd2f6d3f695300c62eb87fcaf78d33807d8a10108e3d5340a059d403dd2b5d354' },
 };
 // Los mismos que dibuja public/js/jellyfish.js (RASGOS).
 const RASGOS = ['corona', 'espiral', 'destello', 'aura', 'velo', 'brazos', 'trebol', 'lunares', 'cometa', 'faro'];

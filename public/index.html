@@ -364,6 +364,14 @@
   @keyframes jfDots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
   @media (prefers-reduced-motion: reduce) { .jf-loading svg, .jf-loading .tent, .jf-load-t::after { animation: none; } .jf-load-t::after { content: '…'; } }
   .jf-chips { margin-bottom: 14px; }
+  /* QR de la noche con la medusa del celu: ella sola y una pregunta (showEvoAsk) */
+  #evo-ask { text-align: center; padding: 4px 0 2px; }
+  #evo-ask canvas { display: block; margin: 0 auto 12px; filter: drop-shadow(0 0 18px rgba(198,255,26,.18)); }
+  .evo-ask-name { font-family: var(--display); font-size: 34px; line-height: 1; text-transform: uppercase; letter-spacing: .02em; }
+  .evo-ask-lvl { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--bone-dim); margin: 8px 0 18px; }
+  .evo-ask-q { font-family: var(--body); font-size: 18px; color: var(--bone); margin: 0 0 14px; }
+  .evo-ask-otra { display: inline-block; margin-top: 14px; font-family: var(--mono); font-size: 11px; color: var(--muted); text-decoration: underline; cursor: pointer; }
+  #redeem-form.evo [data-until] { display: none !important; }
   /* «Mi medusa» | «Mis hidro-memorias» */
   .jf-tabs { display: flex; margin-bottom: 14px; }
   .jf-tabs button { flex: 1; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 11px 6px; background: none; color: var(--bone-dim); border: 1.5px solid var(--line-strong); cursor: pointer; }
@@ -987,11 +995,19 @@
     <div class="modal-box">
       <div class="modal-head"><h4>Tu hidromedusa 🪼</h4><button class="modal-x" onclick="closeRedeem()">×</button></div>
       <div class="modal-body">
+        <div id="evo-ask" hidden>
+          <canvas id="evo-ask-canvas" aria-hidden="true"></canvas>
+          <div class="evo-ask-name" id="evo-ask-name"></div>
+          <div class="evo-ask-lvl" id="evo-ask-lvl"></div>
+          <div class="jf-chips" id="evo-ask-chips" hidden></div>
+          <p class="evo-ask-q">¿La querés hidro-evolucionar?</p>
+          <button class="btn btn-acid btn-block btn-lg" onclick="evoAskGo()">Sí, hidro-evolucionar ✨</button>
+          <a class="evo-ask-otra" onclick="evoAskOtra()">No es mi medusa</a>
+        </div>
         <div id="redeem-form">
           <p id="redeem-intro" style="color:var(--bone-dim);font-size:14px;line-height:1.5;margin-bottom:16px">Cargá tus <b style="color:var(--acid)">dos palabras</b>. Se habilitan cuando el staff confirme tu lugar.</p>
           <label class="field-label">Tus dos palabras</label>
           <input class="field" id="redeem-claim" placeholder="ej. medusa violeta" autocomplete="off" onkeydown="if(event.key==='Enter')redeem()" />
-          <div class="jf-chips" id="redeem-chips" hidden></div>
           <button class="btn btn-acid btn-block btn-lg" id="redeem-go" onclick="redeem()">Ver mi hidromedusa</button>
           <div class="jf-cuenta" id="redeem-cuenta" hidden>
             <div class="jf-or">¿Ya la guardaste con Google? Traela desde tu cuenta</div>
@@ -1151,9 +1167,10 @@ function restoreClaimedJf(){
     const inp=document.getElementById('redeem-claim');
     if(inp.value.trim()) return false;
     inp.value=saved.claim.replace(/-/g,' ');
-    // Con el QR de la noche espera el toque en "Evolucionar" (puede ser la medusa de otra persona);
-    // si vino a traer sus medusas desde Google (?cuenta=1), también (salvo que Google esté apagado).
-    if(window._evoCode || (window._jfRecover && gsiOn())) return false;
+    // Con el QR de la noche la muestra y pregunta (puede ser la medusa de otra persona: «No es mi medusa»)
+    if(window._evoCode) return showEvoAsk(saved);
+    // Si vino a traer sus medusas desde Google (?cuenta=1), espera el toque (salvo que Google esté apagado).
+    if(window._jfRecover && gsiOn()) return false;
     // Auto-run so they land straight on their jellyfish
     redeem();
     return true;
@@ -1304,12 +1321,14 @@ function fallbackCopy(text,done){
 const JF_LOADING_SVG='<svg viewBox="0 0 36 52" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M12 2h12v2h4v2h2v4h2v8H4v-8h2V6h2V4h4z"/><path fill="#050607" opacity=".35" d="M10 8h4v4h-4zM22 8h4v4h-4z"/><g fill="currentColor" opacity=".8"><rect class="tent" x="6" y="20" width="2" height="22"/><rect class="tent" x="11" y="20" width="2" height="28"/><rect class="tent" x="17" y="20" width="2" height="32"/><rect class="tent" x="23" y="20" width="2" height="28"/><rect class="tent" x="28" y="20" width="2" height="22"/></g></svg>';
 function jfLoading(text){
   document.getElementById('redeem-form').style.display='none';
+  hideEvoAsk();
   document.getElementById('redeem-result').innerHTML='<div class="jf-loading" role="status">'+JF_LOADING_SVG+'<div class="jf-load-t">'+text+'</div></div>';
 }
 function jfLoadingDone(){
   const box=document.getElementById('redeem-result');
   if(!box.querySelector('.jf-loading')) return;
   box.innerHTML='';
+  if(window._evoCode && window._evoAskM && showEvoAsk(window._evoAskM)) return;   // sin red: vuelve a la pregunta
   document.getElementById('redeem-form').style.display='';
 }
 async function redeem(){
@@ -1629,10 +1648,53 @@ function verEvolucion(){
 function setEvoMode(code){
   window._evoCode=code||null;
   try { if(code) sessionStorage.setItem('hm_evo', code); else sessionStorage.removeItem('hm_evo'); } catch(e){}
+  if(!code){ window._evoAskM=null; hideEvoAsk(); }
+  document.getElementById('redeem-form').classList.toggle('evo', !!code);
   document.getElementById('redeem-intro').innerHTML=code
-    ? 'Escaneaste el QR de la noche 🪼 Cargá tus <b style="color:var(--acid)">dos palabras</b> y tu medusa evoluciona.'
+    ? 'Escaneaste el QR de la noche 🪼 Cargá las <b style="color:var(--acid)">dos palabras</b> de tu medusa.'
     : 'Cargá tus <b style="color:var(--acid)">dos palabras</b>. Se habilitan cuando el staff confirme tu lugar.';
-  document.getElementById('redeem-go').textContent=code ? 'Evolucionar mi medusa' : 'Ver mi hidromedusa';
+  document.getElementById('redeem-go').textContent=code ? 'Hidro-evolucionar ✨' : 'Ver mi hidromedusa';
+}
+// QR de la noche con una medusa ya en el celu (hm_claimed o la cuenta de Google): en vez del
+// formulario, ella sola y «¿La querés hidro-evolucionar?». m = { claim, level, rasgos }.
+let _evoAskJf=null;
+function showEvoAsk(m){
+  const p=parseClaim(m && m.claim);
+  if(!p || !window.JellyfishGen) return false;
+  window._evoAskM={ claim:m.claim, level:Math.max(1, m.level|0), rasgos:m.rasgos||[] };
+  const level=window._evoAskM.level, rasgos=window._evoAskM.rasgos, rs=rasgosLabel(rasgos);
+  document.getElementById('redeem-form').style.display='none';
+  document.getElementById('evo-ask-name').textContent=m.claim.replace(/-/g,' ');
+  document.getElementById('evo-ask-lvl').textContent='Nivel '+level+(rs ? ' · '+rs : '');
+  const chips=document.getElementById('evo-ask-chips'); chips.hidden=true; chips.innerHTML='';
+  document.getElementById('evo-ask').hidden=false;
+  if(_evoAskJf) _evoAskJf.stop();
+  const cv=document.getElementById('evo-ask-canvas');
+  cv.style.marginBottom=level<2 ? '-66px' : '-86px';   // el lienzo deja ~85/105 px de aire abajo (para el pulso)
+  _evoAskJf=JellyfishGen.render(cv, p.noun, p.adj, { level, rasgos, scale:3 });
+  return true;
+}
+function hideEvoAsk(){
+  document.getElementById('evo-ask').hidden=true;
+  if(_evoAskJf){ _evoAskJf.stop(); _evoAskJf=null; }
+}
+function evoAskGo(){
+  const m=window._evoAskM; if(!m) return;
+  track('evolucion-si',{ nivel:m.level });
+  evolve(m.claim);   // en el mismo toque (el sonido se habilita adentro, antes del primer await)
+}
+function evoAskOtra(){
+  track('evolucion-otra',{ nivel:(window._evoAskM||{}).level||0 });
+  window._evoAskM=null; hideEvoAsk();
+  document.getElementById('redeem-claim').value='';
+  document.getElementById('redeem-form').style.display='';
+  cuentaForm();
+  document.getElementById('redeem-claim').focus();
+}
+// Medusa i de la cuenta de Google en la pregunta (chips para cambiar si hay más de una)
+function evoAskCuenta(i){
+  const m=(window._jfAccount||[])[i]; if(!m) return;
+  if(showEvoAsk(m.ticket)) accountChips(document.getElementById('evo-ask-chips'), m.ticket.claim, evoAskCuenta);
 }
 let _evoBusy=false;
 async function evolve(claim){
@@ -1646,7 +1708,7 @@ async function evolve(claim){
     try { data=await api('/tickets/evolve',{ method:'POST', body:{ claim, code:window._evoCode } }); }
     catch(err){
       const b=(err&&err.body)||{};
-      if(err && err.status===404){ toast('No encontramos esa palabra 🪼'); return; }
+      if(err && err.status===404){ window._evoAskM=null; toast('No encontramos esa palabra 🪼'); return; }
       if(err && err.status===409 && b.ticket){   // nació esta noche
         setEvoMode(null); track('evolucion-lista',{ estado:'nacio-hoy' });
         renderTicketCard(b.ticket, b.event||HM_EVENT, { note:b.error, nace:true });
@@ -1889,7 +1951,6 @@ function closeRedeem(){
   window._jfTok=(window._jfTok||0)+1;
   window._jfClaim=null; window._jfParsed=null; window._jfTk=null; window._jfWantTab=null; window._jfOpts=null; window._jfShare=null;
   window._jfRecover=false;
-  const chips=document.getElementById('redeem-chips'); chips.hidden=true; chips.innerHTML='';
   // Note: localStorage claim is intentionally kept so it auto-restores next visit.
 }
 function forgetJf(){
@@ -2054,21 +2115,12 @@ async function accountLoad(credential){
   jfLoadingDone(); gsiSlot(slot, 'recuperar');
   if(!list.length){ toast('Esa cuenta de Google todavía no tiene medusas guardadas 🪼'); return; }
   window._jfAccount=list; window._jfRecover=false;
-  if(window._evoCode){   // QR de la noche: elige cuál evoluciona y toca el botón
-    pickEvo(0);
-    toast(list.length>1 ? 'Elegí tu medusa y tocá «Evolucionar» 🪼' : 'Listo 🪼 Tocá «Evolucionar mi medusa»');
-    return;
-  }
+  if(window._evoCode){ evoAskCuenta(0); return; }   // QR de la noche: la muestra y pregunta (chips si tiene varias)
   showAccountJf(0);
 }
 function showAccountJf(i){
   const m=(window._jfAccount||[])[i]; if(!m) return;
   renderTicketCard(m.ticket, m.event||HM_EVENT);
-}
-function pickEvo(i){
-  const m=(window._jfAccount||[])[i]; if(!m) return;
-  document.getElementById('redeem-claim').value=m.ticket.claim.replace(/-/g,' ');
-  accountChips(document.getElementById('redeem-chips'), m.ticket.claim, pickEvo);
 }
 // Chips con las medusas de la cuenta (si hay más de una): en la tarjeta cambian la que se ve;
 // con el QR de la noche eligen cuál evoluciona.
