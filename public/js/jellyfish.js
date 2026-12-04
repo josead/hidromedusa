@@ -638,5 +638,11 @@
   // Nombre para mostrar de un rasgo
   const rasgoLabel = (r) => (r === 'trebol' ? 'trébol' : r);
 
-  root.JellyfishGen = { render, preview, draw, size, rasgoLabel, NOUNS, ADJECTIVES, RASGOS, SCALE, GRID_W, GRID_H };
+  // Tonos (0-360) de la campana y de las patas: para pintar efectos alrededor de la medusa
+  function palette(noun, adjective) {
+    const p = derive(fnv(noun), fnv(adjective));
+    return { bell: p.bellHue, tent: p.tentHue };
+  }
+
+  root.JellyfishGen = { render, preview, draw, size, rasgoLabel, palette, NOUNS, ADJECTIVES, RASGOS, SCALE, GRID_W, GRID_H };
 })(typeof window !== 'undefined' ? window : globalThis);
