@@ -86,9 +86,19 @@ if [ -z "${STAFF_TOKEN:-}" ]; then
     --query 'Environment.Variables.STAFF_TOKEN' --output text 2>/dev/null || true)"
   [ -z "${STAFF_TOKEN}" ] || [ "${STAFF_TOKEN}" = "None" ] && STAFF_TOKEN="$(openssl rand -hex 12)"
 fi
+# Código del QR de la noche (el panel staff lo muestra): EVO_CODE_FILE=<ruta>/qr/codigo.txt lo carga;
+# si no se pasa, se conserva el que ya tiene el Lambda. Nunca se imprime.
+if [ -n "${EVO_CODE_FILE:-}" ]; then
+  EVO_CODE="$(tr -d '[:space:]' < "${EVO_CODE_FILE}")"
+elif [ -z "${EVO_CODE:-}" ]; then
+  EVO_CODE="$(aws lambda get-function-configuration --region "${REGION}" --function-name "${FN}" \
+    --query 'Environment.Variables.EVO_CODE' --output text 2>/dev/null || true)"
+  [ "${EVO_CODE}" = "None" ] && EVO_CODE=""
+fi
+export EVO_CODE
 # JSON format handles special chars in SES_FROM (spaces, angle brackets).
 ENVVARS="$(python3 -c "
-import json, sys
+import json, os, sys
 print(json.dumps({'Variables': {
   'DDB_TABLE_PREFIX': '${PREFIX}',
   'STAFF_TOKEN':      '${STAFF_TOKEN}',
@@ -97,6 +107,7 @@ print(json.dumps({'Variables': {
   'SES_REGION':       '${REGION}',
   'API_BASE':         'https://p2vsvdihylfl6w4c6pfnnuwd4u0dwcvw.lambda-url.sa-east-1.on.aws',
   'GOOGLE_CLIENT_ID': '${GOOGLE_CLIENT_ID}',
+  'EVO_CODE':         os.environ.get('EVO_CODE', ''),
 }}))")"
 echo "→ [4/6] Función Lambda ${FN}"
 if aws lambda get-function --region "${REGION}" --function-name "${FN}" >/dev/null 2>&1; then
@@ -139,3 +150,4 @@ echo "────────────────────────�
 echo "API_BASE   : ${URL%/}"
 echo "STAFF_TOKEN: ${STAFF_TOKEN}"
 echo "(guardá el STAFF_TOKEN — lo necesita el panel staff para emitir/liberar entradas)"
+if [ -n "${EVO_CODE}" ]; then echo "EVO_CODE   : cargado (QR de la noche en el panel)"; else echo "EVO_CODE   : vacío — el panel no muestra el QR (EVO_CODE_FILE=…/qr/codigo.txt)"; fi

@@ -73,6 +73,14 @@
   .gate-box h1{font-family:var(--display);font-size:30px;text-transform:uppercase;margin-bottom:6px;}
   .gate-box p{color:var(--bone-dim);font-size:13px;line-height:1.5;margin-bottom:18px;}
   .gate-err{color:var(--hot);font-family:var(--mono);font-size:11px;margin-top:10px;min-height:14px;}
+  /* QR de la noche (evolución): pantalla completa, blanco para que lo lea cualquier cámara */
+  #evo-sec h2.sec{flex-wrap:wrap;row-gap:2px;}
+  .evo-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  #evo-qr{position:fixed;inset:0;z-index:90;background:#fff;color:#0a0a0b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;cursor:pointer;}
+  #evo-qr[hidden]{display:none;}
+  #evo-qr svg{display:block;width:min(88vw,62vh);height:auto;}
+  .evo-qr-t{font-family:var(--display);font-size:clamp(24px,7vw,40px);text-transform:uppercase;text-align:center;line-height:1.05;}
+  .evo-qr-x{font-family:var(--mono);font-size:12px;color:#555;}
   /* Toast */
   #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--acid);color:var(--ink);font-family:var(--mono);font-size:12px;font-weight:700;padding:11px 18px;display:none;z-index:80;max-width:90vw;}
   @media(max-width:680px){
@@ -106,6 +114,14 @@
   </header>
 
   <div class="stats" id="stats"></div>
+
+  <section id="evo-sec" hidden>
+    <h2 class="sec">QR de la noche <span class="c" id="c-evo"></span></h2>
+    <div class="evo-row">
+      <button class="btn btn-acid" id="evo-show" onclick="showEvoQR()">Mostrar QR para evolucionar 🪼</button>
+      <span class="sub" id="evo-note"></span>
+    </div>
+  </section>
 
   <section>
     <h2 class="sec">Leads &amp; pendientes <span class="c" id="c-pend"></span></h2>
@@ -166,6 +182,14 @@
 </div>
 
 <div id="toast"></div>
+
+<div id="evo-qr" hidden onclick="hideEvoQR()" role="dialog" aria-label="QR de la noche">
+  <div class="evo-qr-t">Escaneá y hidro-evolucioná tu medusa 🪼</div>
+  <div id="evo-qr-img"></div>
+  <div class="evo-qr-x">Tocá para cerrar</div>
+</div>
+
+<script src="/js/qrcode.js"></script>
 
 <script>
 const API_BASE='https://p2vsvdihylfl6w4c6pfnnuwd4u0dwcvw.lambda-url.sa-east-1.on.aws';
@@ -339,6 +363,7 @@ async function load(){
     EVS={}; (data.events||[]).forEach(e=>{ EVS[e.id]=e; });
     CUR=data.current||'';
     ALL=data.tickets||[];
+    renderEvo(data.evo);
     fillEvSel();
     renderSel();
   }catch(e){
@@ -487,6 +512,41 @@ async function deleteInvite(id,code){
     load();
   }catch(e){ toast('Error: '+e.message); }
 }
+
+// QR de la noche: el código llega de la API (variable EVO_CODE del Lambda) y solo se dibuja como QR;
+// la URL con el código no se muestra como texto.
+let EVO=null, evoLock=null;
+function renderEvo(evo){
+  EVO=evo||null;
+  const sec=document.getElementById('evo-sec');
+  sec.hidden=!EVO;
+  if(!EVO) return;
+  const from=new Date(EVO.from);
+  const hh=from.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Argentina/Buenos_Aires'});
+  const dd=from.toLocaleDateString('es-AR',{day:'numeric',month:'numeric',timeZone:'America/Argentina/Buenos_Aires'});
+  const ev=EVS[EVO.event];
+  document.getElementById('c-evo').textContent=(ev&&ev.venue?ev.venue.split(' (')[0].split(',')[0]+' · ':'')+'abre '+dd+' '+hh;
+  document.getElementById('evo-show').disabled=!EVO.code;
+  document.getElementById('evo-show').style.opacity=EVO.code?'':'.4';
+  document.getElementById('evo-note').textContent = EVO.code ? (Date.now()<from.getTime()?'Todavía no abre: el QR anda desde las '+hh+'.':'') :
+    EVO.stale ? 'El código cargado en la API es de otra fecha: deployá con el de esta.' :
+    'Falta cargar el código en la API (deploy con EVO_CODE_FILE).';
+}
+function showEvoQR(){
+  if(!EVO||!EVO.code) return;
+  const qr=qrcode(0,'M');
+  qr.addData('https://hidromedusa.com/?evo='+encodeURIComponent(EVO.code));
+  qr.make();
+  document.getElementById('evo-qr-img').innerHTML=qr.createSvgTag({cellSize:8,margin:4,scalable:true});
+  document.getElementById('evo-qr').hidden=false;
+  try{ if(navigator.wakeLock) navigator.wakeLock.request('screen').then(l=>{ evoLock=l; }).catch(()=>{}); }catch(e){}
+}
+function hideEvoQR(){
+  document.getElementById('evo-qr').hidden=true;
+  document.getElementById('evo-qr-img').innerHTML='';
+  try{ if(evoLock){ evoLock.release(); evoLock=null; } }catch(e){}
+}
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') hideEvoQR(); });
 
 // Auto-login si ya hay token guardado.
 (function(){

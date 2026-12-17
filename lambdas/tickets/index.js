@@ -2,7 +2,7 @@
 // Lifecycle: pending -> freed (claim minted) -> used. No user accounts.
 // Endpoints (see CONTRACT.md "HTTP API" → Tickets):
 //   POST /tickets/request   (public) { type, buyerName, buyerEmail?, buyerPhone?, merchIdea? } → { ticket }
-//   GET  /tickets           (staff)  ?status= → { tickets, events, current }
+//   GET  /tickets           (staff)  ?status= → { tickets, events, current, evo: { event, from, code|null, stale } }
 //   POST /tickets/:id/free  (staff)  { staffToken } → { ticket }
 //   POST /tickets/issue     (staff)  { type, buyerName, ..., staffToken } → { ticket }
 //   POST /tickets/redeem    (public) { claim } → { ticket, event }
@@ -212,10 +212,21 @@ async function list(req) {
   try {
     const status = req.query?.status;
     const tickets = await store.tickets.list({ status });
-    return { status: 200, body: { tickets, events: Object.values(EVENTS), current: CURRENT_EVENT } };
+    return { status: 200, body: { tickets, events: Object.values(EVENTS), current: CURRENT_EVENT, evo: evoForStaff() } };
   } catch (err) {
     return { status: 500, body: { error: err.message } };
   }
+}
+
+// Para el panel staff: el código del QR de la noche, para mostrarlo en el celu. El texto vive en la
+// variable EVO_CODE del Lambda (la carga deploy-api.sh, nunca el repo) y solo sale si es el de la
+// fecha vigente; si falta o es de otra fecha, code va en null.
+function evoForStaff() {
+  const evo = EVO[CURRENT_EVENT];
+  if (!evo) return null;
+  const code = String(process.env.EVO_CODE || '').trim();
+  const ok = code && crypto.createHash('sha256').update(code).digest('hex') === evo.codeSha256;
+  return { event: CURRENT_EVENT, from: evo.from, code: ok ? code : null, stale: Boolean(code && !ok) };
 }
 
 // STAFF: free a pending ticket — mint a unique claim. Idempotent once freed/used.
